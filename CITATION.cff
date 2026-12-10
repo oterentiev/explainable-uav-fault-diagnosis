@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as follows."
+title: "Explainable UAV Fault Diagnosis"
+version: 1.0.0
+authors:
+  - family-names: Lytvynenko
+    given-names: Volodymyr
+    affiliation: "National Technical University of Ukraine 'Igor Sikorsky Kyiv Polytechnic Institute', Department of Artificial Intelligence, Ukraine"
+type: software
+license: MIT
