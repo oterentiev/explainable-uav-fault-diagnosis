@@ -1,72 +1,84 @@
 # Explainable UAV Fault Diagnosis
 
-Скрипт `uav_twin_diagnostic-v1.py` выполняет многометочную диагностику по записанной телеметрии БПЛА. Он обучает отдельную логистическую регрессию для двигателя, инерциального измерительного блока (IMU) и канала связи. Для каждого компонента программа формирует мгновенную и экспоненциально сглаженную оценки, отмечает тревоги и показывает вклад каждого входного канала.
+**Software version:** 1.0.1  
+**Author:** Volodymyr Lytvynenko  
+**License:** MIT
 
-## 1. Установка
+The `uav_twin_diagnostic-v1.py` script performs multi-label fault diagnosis using recorded unmanned aerial vehicle (UAV) telemetry. It trains separate logistic regression models for the motor, inertial measurement unit (IMU), and communication link. For each component, the program computes instantaneous and exponentially smoothed scores, generates binary alarms, and reports the contribution of each input channel.
 
-Скачайте или клонируйте репозиторий и откройте терминал в его корне. Рекомендуется Python 3.12. Для запуска нужны NumPy, pandas и scikit-learn.
+## 1. Requirements and installation
+
+Python 3.12 is recommended. The required Python packages are listed in `requirements.txt` (NumPy, pandas, and scikit-learn).
+
+Download or clone the repository and open a terminal in its root directory. Create a virtual environment and install the dependencies.
 
 **Windows PowerShell**
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install numpy pandas scikit-learn
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe .\uav_twin_diagnostic-v1.py --help
 ```
 
-**Linux и macOS**
+**Linux and macOS**
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install numpy pandas scikit-learn
+.venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python uav_twin_diagnostic-v1.py --help
 ```
 
-В командах ниже предполагается, что при размещении в репозитории файл `uav_twin_diagnostic-v1(1).py` переименован в `uav_twin_diagnostic-v1.py`. Если оставите исходное имя, указывайте его в кавычках. Для Linux и macOS используйте `.venv/bin/python uav_twin_diagnostic-v1.py` вместо начала команд PowerShell.
+## 2. CSV data format
 
-## 2. Подготовка CSV
+The examples below assume that the labeled training dataset is located at `data/uav_scdbn_synthetic_200x4.csv` and the telemetry file to be diagnosed is located at `data/telemetry.csv`. Replace these paths with the actual locations of your files.
 
-В примерах размеченный файл находится в `data/uav_scdbn_synthetic_200x4.csv`, а телеметрия для диагностики — в `data/telemetry.csv`. Подставьте фактические пути к вашим файлам.
+**The CSV datasets are not included in this repository.** The reference training dataset, `uav_scdbn_synthetic_200x4.csv`, can be requested directly from the software author, Volodymyr Lytvynenko, by email at [immun56@gmail.com](mailto:immun56@gmail.com). Researchers should contact the author to request access to this dataset. You may also supply your own data files that follow the column requirements below.
 
-| Назначение | Столбцы |
+| Purpose | Required columns |
 | --- | --- |
-| Идентификаторы наблюдения | `scenario`, `run_id`, `t` |
-| Двигатель | `thrust2`, `current2`, `rpm2`, `roll_accel`, `load` |
-| IMU | `gyro_bias_obs` |
-| Связь | `rssi`, `ber`, `telemetry_delay` |
-| Метки только для обучения | `motor_deg`, `imu_deg`, `comm_deg` |
+| Observation identifiers | `scenario`, `run_id`, `t` |
+| Motor telemetry | `thrust2`, `current2`, `rpm2`, `roll_accel`, `load` |
+| IMU telemetry | `gyro_bias_obs` |
+| Communication telemetry | `rssi`, `ber`, `telemetry_delay` |
+| Training labels only | `motor_deg`, `imu_deg`, `comm_deg` |
 
-Каждая строка соответствует одному отсчёту. Ключ `(scenario, run_id, t)` должен быть уникальным, а время, измерения и обязательные метки — конечными числовыми значениями без пропусков. Метка `0` обозначает нормальное состояние, положительное значение — деградацию. Отрицательные метки запрещены. Для диагностики достаточно столбцов идентификации и телеметрии.
+Each row represents one observation. The key `(scenario, run_id, t)` must be unique. The identifier columns must not contain missing values; time, telemetry measurements, and required training labels must contain finite numeric values. A label of `0` represents a normal state, while a positive value represents degradation. Negative labels are not allowed. For prediction, only the observation identifiers and telemetry feature columns are required; training labels are not needed.
 
-## 3. Обучение и проверка
+## 3. Training and evaluation
+
+Run the following command from the repository root:
 
 ```powershell
 .\.venv\Scripts\python.exe .\uav_twin_diagnostic-v1.py train --csv "data/uav_scdbn_synthetic_200x4.csv" --output "results_uav" --seed 42
 ```
 
-Программа разделяет **уникальные `run_id`** примерно в пропорции 60/20/20 на обучение, валидацию и тест. Для каждого компонента в обучающей и валидационной частях нужны примеры обоих классов. Пороги тревоги подбираются на валидации, итоговые метрики рассчитываются на тесте. Значение `--seed` по умолчанию равно 42.
+The program splits the **unique `run_id` values** into approximately 60/20/20 proportions for training, validation, and testing. All observations associated with a given `run_id` are assigned to the same subset. Each component must have examples of both classes in the training and validation subsets. Alarm thresholds are selected on the validation subset by maximizing balanced accuracy; final metrics are calculated on the test subset. The default value of `--seed` is `42`.
 
-Если передать `train --data-dir "data"` без `--csv`, скрипт ищет в указанном каталоге `uav_scdbn_synthetic_200x4.csv` или, если его нет, единственный файл вида `uav_scdbn_synthetic_200x4(…).csv`. Без `--output` результаты записываются в `results_uav` внутри `--data-dir`. Если `--data-dir` не задан, используется каталог скрипта.
+If `train --data-dir "data"` is supplied without `--csv`, the script searches the specified directory for `uav_scdbn_synthetic_200x4.csv`. If that file is not present, it searches for a single file matching `uav_scdbn_synthetic_200x4(*).csv`. If `--output` is omitted, results are saved in `results_uav` inside `--data-dir`. If `--data-dir` is not specified, the directory containing the script is used.
 
-## 4. Диагностика новой телеметрии
+## 4. Diagnosing new telemetry
 
 ```powershell
 .\.venv\Scripts\python.exe .\uav_twin_diagnostic-v1.py predict --csv "data/telemetry.csv" --model "results_uav/model.json" --output "results_uav/diagnoses.csv"
 ```
 
-Для `predict` требуется `--csv`. Пути по умолчанию для модели и отчёта — `results_uav/model.json` и `results_uav/diagnoses.csv` внутри `--data-dir`. Явно указанные относительные пути отсчитываются от текущего каталога терминала.
+The `predict` command requires `--csv`. By default, the model and output paths are `results_uav/model.json` and `results_uav/diagnoses.csv` inside `--data-dir`. Explicitly specified relative paths are resolved from the terminal's current working directory.
 
-## 5. Результаты
+## 5. Output files
 
-| Файл | Содержимое |
+| File | Contents |
 | --- | --- |
-| `model.json` | Признаки, параметры стандартизации и логистических регрессий, коэффициент сглаживания и пороги тревог. |
-| `metrics.json` | Идентификаторы разбиений, доля точных совпадений набора меток, ложные тревоги на нормальных наблюдениях, F1 и сбалансированная точность по компонентам. Если нужной подгруппы нет, соответствующая метрика может быть `null`. |
-| `test_diagnoses.csv` | Диагнозы и истинные бинарные метки на тестовой выборке. |
-| `diagnoses.csv` | Диагнозы для нового CSV. |
+| `model.json` | Input features, standardization parameters, logistic regression weights and intercepts, the smoothing coefficient, and alarm thresholds. |
+| `metrics.json` | Split identifiers, multi-label exact-match rates, false-alarm rates on normal observations, and component-level F1 scores and balanced accuracy. The `s4_dual_exact_match` metric reports exact-match performance for observations in scenario `S4` where both the motor and IMU degradation labels are positive. A metric is `null` when the corresponding subset or class is absent. |
+| `test_diagnoses.csv` | Diagnoses and the true binary target labels (`motor_target`, `imu_target`, and `comm_target`) for the test subset. |
+| `diagnoses.csv` | Diagnoses generated for a new telemetry CSV file. |
 
-В таблицах диагнозов `*_logit` — оценка в шкале логитов, `*_threshold` — порог, `*_alarm` — решение (0 или 1), `*_contrib_*` — вклад отдельного канала, а `*_top_channel` — канал с наибольшим абсолютным вкладом. Суффиксы `instant` и `smooth` различают мгновенную и сглаженную оценки. Сглаживание выполняется отдельно для каждой пары `(scenario, run_id)` в порядке `t`.
+In the diagnosis tables, `*_logit` is the score on the logit (log-odds) scale, `*_threshold` is the alarm threshold, and `*_alarm` is the binary decision (`0` or `1`). The `*_contrib_*` columns contain the contribution of individual input channels, while `*_top_channel` identifies the channel with the largest absolute contribution. The `instant` and `smooth` suffixes distinguish instantaneous and smoothed scores, respectively. Exponential smoothing is applied separately to each `(scenario, run_id)` group in ascending order of `t`.
 
-## 6. Размещение на GitHub
+## 6. Citation
 
-Поместите `README.md` и `uav_twin_diagnostic-v1.py` в корень репозитория. Если размеченный CSV распространяется отдельно, укажите в репозитории, где его получить. Локальные каталоги `.venv/` и `results_uav/` можно добавить в `.gitignore`.
+If you use this software in research, please cite the software record associated with the release. The citation metadata are provided in `CITATION.cff` and can be imported by citation managers that support Citation File Format.
+
+## 7. License
+
+This project is distributed under the MIT License. See the `LICENSE` file for the complete license text.

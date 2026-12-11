@@ -1,10 +1,25 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite it as follows."
+message: "If you use this software, please cite the software record associated with this release."
 title: "Explainable UAV Fault Diagnosis"
-version: 1.0.0
+version: 1.0.1
+date-released: "2026-12-11"
+type: software
+license: MIT
+repository-code: "https://github.com/oterentiev/explainable-uav-fault-diagnosis"
+abstract: >-
+  A Python tool for multi-label diagnosis of motor, inertial measurement unit
+  (IMU), and communication-link faults from recorded unmanned aerial vehicle
+  (UAV) telemetry. The software trains separate logistic regression models,
+  produces instantaneous and exponentially smoothed diagnostic scores, raises
+  binary alarms, and reports input-channel contributions.
+keywords:
+  - unmanned aerial vehicles
+  - UAV
+  - fault diagnosis
+  - telemetry
+  - logistic regression
+  - multi-label classification
 authors:
   - family-names: Lytvynenko
     given-names: Volodymyr
     affiliation: "National Technical University of Ukraine 'Igor Sikorsky Kyiv Polytechnic Institute', Department of Artificial Intelligence, Ukraine"
-type: software
-license: MIT
